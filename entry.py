@@ -1,0 +1,131 @@
+"""Deterministic peak spanner with demand-weighted corridor additions."""
+import json, sys
+import numpy as np
+import networkx as nx
+from scipy.spatial import cKDTree, distance_matrix
+from scipy.sparse import csr_matrix
+
+def design(city, stretch=2.2, target=.76, sample=260, reach=22):
+    peaks=np.asarray(city['peaks'],float)
+    people=np.asarray(city['people'],float)
+    xy=people[:,:2]; weights=people[:,2]; n=len(peaks)
+    nodes=peaks.tolist(); links=set()
+    D=distance_matrix(peaks,peaks)
+    paths=np.full((n,n),np.inf);np.fill_diagonal(paths,0)
+    def add(i,j):
+        links.add(tuple(sorted((int(i),int(j)))))
+    def peak(i,j):
+        add(i,j); w=D[i,j]
+        paths[:]=np.minimum(paths,np.minimum(paths[:,i,None]+w+paths[None,j,:],paths[:,j,None]+w+paths[None,i,:]))
+    for w,i,j in sorted((D[i,j],i,j) for i in range(n) for j in range(i)):
+        if paths[i,j]>stretch*w:peak(i,j)
+    g=nx.Graph();g.add_nodes_from(range(n));g.add_edges_from(links)
+    while True:
+        bridges=list(nx.bridges(g))
+        if not bridges:break
+        u,v=bridges[0];g.remove_edge(u,v)
+        a=set(nx.node_connected_component(g,u));b=set(range(n))-a
+        g.add_edge(u,v)
+        _,i,j=min((D[i,j],i,j) for i in a for j in b if not g.has_edge(i,j))
+        peak(i,j);g.add_edge(i,j)
+    tree=cKDTree(xy)
+    def hits(p,q):
+        p=np.asarray(p);q=np.asarray(q);v=q-p;v2=float(v@v)
+        ix=np.asarray(tree.query_ball_point((p+q)/2,np.sqrt(v2)/2+1.00001),int)
+        if not len(ix):return ix
+        t=np.clip(((xy[ix]-p)@v)/v2,0,1) if v2 else np.zeros(len(ix))
+        return ix[np.sum((xy[ix]-p-t[:,None]*v)**2,axis=1)<=1.000001]
+    covered=np.zeros(len(xy),bool)
+    for i,j in links:covered[hits(nodes[i],nodes[j])]=True
+    rng=np.random.default_rng(731)
+    k=min(sample,len(xy))
+    prob=.8*weights/weights.sum()+.2/len(xy)
+    chosen=np.sort(rng.choice(len(xy),k,replace=False,p=prob))
+    cand=xy[chosen]; ct=cKDTree(cand)
+    pairs=sorted(ct.query_pairs(reach))
+    seg=[]; lengths=[]; rows=[];cols=[]
+    for a,b in pairs:
+        d=float(np.linalg.norm(cand[a]-cand[b]))
+        if d<1:continue
+        h=hits(cand[a],cand[b])
+        if not len(h):continue
+        r=len(seg);seg.append((a,b));lengths.append(d)
+        rows.extend([r]*len(h));cols.extend(h.tolist())
+    M=csr_matrix((np.ones(len(rows),dtype=np.float32),(rows,cols)),shape=(len(seg),len(xy)))
+    pairs=np.asarray(seg,dtype=int);lengths=np.asarray(lengths)
+    node_map={tuple(p):i for i,p in enumerate(nodes)}
+    # Nearest network node to each candidate endpoint, including new junctions.
+    nearest,idx=cKDTree(np.asarray(nodes)).query(cand)
+    for _ in range(300):
+        if weights[covered].sum()/weights.sum()>=target or not len(seg):break
+        gain=M@(weights*(~covered))
+        a,b=pairs[:,0],pairs[:,1]
+        cost=lengths+np.minimum(nearest[a],nearest[b])
+        merit=gain/np.maximum(cost,.01)**.95
+        z=int(np.argmax(merit))
+        if merit[z]<=0:break
+        a,b=map(int,pairs[z])
+        if nearest[a]>nearest[b]:a,b=b,a
+        anchor=int(idx[a])
+        def node(p):
+            key=tuple(p)
+            if key not in node_map:
+                node_map[key]=len(nodes);nodes.append(list(p))
+            return node_map[key]
+        ia=node(cand[a]);ib=node(cand[b])
+        if anchor!=ia:
+            add(anchor,ia);covered[hits(nodes[anchor],nodes[ia])]=True
+        if ia!=ib:add(ia,ib)
+        covered[hits(cand[a],cand[b])]=True
+        for ni in (ia,ib):
+            d=np.linalg.norm(cand-np.asarray(nodes[ni]),axis=1)
+            mask=d<nearest
+            nearest[mask]=d[mask];idx[mask]=ni
+    return prune(nodes,links,n,xy,weights,tree,coverage=.745,detour=1.36)
+
+def prune(nodes, links, n, xy, weights, tree, coverage, detour):
+    from scipy.sparse.csgraph import shortest_path
+    from scipy.sparse import coo_matrix
+    P=np.asarray(nodes); E=sorted(links); m=len(P)
+    def hits(a,b):
+        p,q=P[a],P[b];v=q-p;v2=float(v@v)
+        ix=np.asarray(tree.query_ball_point((p+q)/2,np.sqrt(v2)/2+1.00001),int)
+        t=np.clip(((xy[ix]-p)@v)/v2,0,1) if v2 else np.zeros(len(ix))
+        return ix[np.sum((xy[ix]-p-t[:,None]*v)**2,axis=1)<=1.000001]
+    H=[hits(a,b) for a,b in E]
+    count=np.zeros(len(xy),int)
+    for h in H:count[h]+=1
+    total=weights.sum()
+    lengths=np.array([np.linalg.norm(P[a]-P[b]) for a,b in E])
+    active=np.ones(len(E),bool)
+    peakdist=distance_matrix(P[:n],P[:n]);iu=np.triu_indices(n,1)
+    def metrics():
+        ee=np.asarray(E,dtype=int)[active]; ll=lengths[active]
+        mat=coo_matrix((np.r_[ll,ll],(np.r_[ee[:,0],ee[:,1]],np.r_[ee[:,1],ee[:,0]])),shape=(m,m)).tocsr()
+        d=shortest_path(mat,directed=False,indices=np.arange(n))
+        if not np.isfinite(d[0,np.unique(ee)]).all():return False
+        d=d[:,:n]
+        if not np.isfinite(d).all():return False
+        if np.mean(d[iu]/peakdist[iu])>detour:return False
+        # A bridge affects service only when both sides contain a peak.
+        g=nx.Graph();g.add_nodes_from(range(m));g.add_edges_from(ee)
+        bridges=list(nx.bridges(g));g.remove_edges_from(bridges)
+        part={v:i for i,c in enumerate(nx.connected_components(g)) for v in c}
+        tree_g=nx.Graph();tree_g.add_nodes_from(set(part.values()))
+        for a,b in bridges:tree_g.add_edge(part[a],part[b],length=float(np.linalg.norm(P[a]-P[b])))
+        marked={part[i] for i in range(n)}; cut=0.
+        for a,b in list(tree_g.edges):
+            w=tree_g[a][b]['length'];tree_g.remove_edge(a,b)
+            side=nx.node_connected_component(tree_g,a)
+            if marked.intersection(side) and marked.difference(side):cut+=w
+            tree_g.add_edge(a,b,length=w)
+        return cut/ll.sum()<.015
+    for i in np.argsort(-lengths,kind='stable'):
+        h=H[i]
+        if weights[h[count[h]==1]].sum()/total > weights[count>0].sum()/total-coverage:continue
+        active[i]=False
+        if metrics():count[h]-=1
+        else:active[i]=True
+    return {'nodes':nodes,'links':[list(e) for e,on in zip(E,active) if on],'peaks':list(range(n))}
+if __name__=='__main__':
+    json.dump(design(json.load(open(sys.argv[1]))),open(sys.argv[2],'w'),separators=(',',':'))
