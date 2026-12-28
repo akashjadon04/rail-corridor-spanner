@@ -5,7 +5,7 @@ import networkx as nx
 from scipy.spatial import cKDTree, distance_matrix
 from scipy.sparse import csr_matrix
 
-def design(city, stretch=2.2, target=.76, sample=260, reach=22):
+def design(city, stretch=2.2, target=.76, sample=600, reach=25):
     peaks=np.asarray(city['peaks'],float)
     people=np.asarray(city['people'],float)
     xy=people[:,:2]; weights=people[:,2]; n=len(peaks)
@@ -54,10 +54,24 @@ def design(city, stretch=2.2, target=.76, sample=260, reach=22):
     M=csr_matrix((np.ones(len(rows),dtype=np.float32),(rows,cols)),shape=(len(seg),len(xy)))
     pairs=np.asarray(seg,dtype=int);lengths=np.asarray(lengths)
     node_map={tuple(p):i for i,p in enumerate(nodes)}
-    # Nearest network node to each candidate endpoint, including new junctions.
-    nearest,idx=cKDTree(np.asarray(nodes)).query(cand)
+    # Attach new corridors to the nearest point on an existing segment.
+    def nearest_segments():
+        edges=sorted(links)
+        p=np.asarray([nodes[a] for a,b in edges]);q=np.asarray([nodes[b] for a,b in edges])
+        v=q-p; vv=np.maximum(np.sum(v*v,axis=1),1e-12)
+        t=np.clip(np.einsum('cei,ei->ce',cand[:,None,:]-p[None,:,:],v)/vv,0,1)
+        proj=p[None,:,:]+t[:,:,None]*v[None,:,:]
+        ds=np.sum((cand[:,None,:]-proj)**2,axis=2)
+        ix=np.argmin(ds,axis=1); row=np.arange(len(cand))
+        return np.sqrt(ds[row,ix]),[edges[j] for j in ix],t[row,ix],proj[row,ix]
+    def node(p):
+        key=tuple(p)
+        if key not in node_map:
+            node_map[key]=len(nodes);nodes.append(list(p))
+        return node_map[key]
     for _ in range(300):
         if weights[covered].sum()/weights.sum()>=target or not len(seg):break
+        nearest,edges,ts,projections=nearest_segments()
         gain=M@(weights*(~covered))
         a,b=pairs[:,0],pairs[:,1]
         cost=lengths+np.minimum(nearest[a],nearest[b])
@@ -66,21 +80,19 @@ def design(city, stretch=2.2, target=.76, sample=260, reach=22):
         if merit[z]<=0:break
         a,b=map(int,pairs[z])
         if nearest[a]>nearest[b]:a,b=b,a
-        anchor=int(idx[a])
-        def node(p):
-            key=tuple(p)
-            if key not in node_map:
-                node_map[key]=len(nodes);nodes.append(list(p))
-            return node_map[key]
+        u,v=edges[a]
+        if ts[a]<1e-8:anchor=u
+        elif ts[a]>1-1e-8:anchor=v
+        else:
+            anchor=node(projections[a])
+            links.remove((u,v))
+            if anchor!=u:add(u,anchor)
+            if anchor!=v:add(anchor,v)
         ia=node(cand[a]);ib=node(cand[b])
         if anchor!=ia:
             add(anchor,ia);covered[hits(nodes[anchor],nodes[ia])]=True
         if ia!=ib:add(ia,ib)
         covered[hits(cand[a],cand[b])]=True
-        for ni in (ia,ib):
-            d=np.linalg.norm(cand-np.asarray(nodes[ni]),axis=1)
-            mask=d<nearest
-            nearest[mask]=d[mask];idx[mask]=ni
     return prune(nodes,links,n,xy,weights,tree,coverage=.745,detour=1.36)
 
 def prune(nodes, links, n, xy, weights, tree, coverage, detour):
