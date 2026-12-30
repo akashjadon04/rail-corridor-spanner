@@ -1,6 +1,6 @@
 # Demand-weighted railway corridors
 
-Practice score: 60.3, with all five cities passing the official three tests.
+Practice score: 60.0, with all five cities passing the official three tests.
 
 The recipe estimates local population concentration to set its coverage target, builds a geometric spanner, adds shortcuts by normalized travel improvement per kilometre, and then adds demand-weighted corridors attached to the nearest point on an existing segment. A pruning and straightening pass removes expensive edges while preserving coverage, directness and peak resilience.
 
@@ -22,7 +22,9 @@ A final pruning pass bounds its permitted increase in mean detour to 0.005 befor
 
 ## Contest submission notes
 
-Practice score: 60.3, with all five cities passing on two identical runs.
+Practice score: 60.0, with all five cities passing on two identical runs.
 The solver builds a peak spanner and adds population-weighted corridors. It then shortens junctions and prunes links under coverage, detour and resilience constraints.
 The final bounded pruning pass reduced Warsaw's score from 89.0 to 88.4 and Berlin's from 40.0 to 39.8.
 Unseen cities with unusually extensive real coverage or unusually direct real networks may fail the thresholds.
+
+The final growth pass uses a smaller coverage buffer before the same coverage-preserving pruning and refinement. Two complete runs produced identical network files across all five practice cities. The final hidden-city score remains unknown.

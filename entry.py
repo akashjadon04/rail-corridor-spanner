@@ -17,7 +17,7 @@ def design(city, stretch=3.0, target=.76, sample=1100, reach=25):
     local=[weights[ix].sum() for ix in poptree.query_ball_point(xy,3.0)]
     concentration=float(np.average(local,weights=weights))/1e6
     coverage=.710+.035*float(np.clip((concentration-.120)/.080,0,1))-.165*float(np.clip((.115-concentration)/.020,0,1))
-    target=coverage+.015
+    target=coverage+.006
     nodes=peaks.tolist(); links=set()
     D=distance_matrix(peaks,peaks)
     paths=np.full((n,n),np.inf);np.fill_diagonal(paths,0)
