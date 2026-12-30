@@ -119,7 +119,7 @@ def design(city, stretch=3.0, target=.76, sample=600, reach=25):
         if ia!=ib:add(ia,ib)
         covered[hits(cand[a],cand[b])]=True
     net=prune(nodes,links,n,xy,weights,tree,coverage=coverage,detour=1.36)
-    return straighten(net,n,xy,weights,tree,coverage)
+    return refine(straighten(net,n,xy,weights,tree,coverage),n,xy,weights,tree,coverage)
 
 def prune(nodes, links, n, xy, weights, tree, coverage, detour):
     from scipy.sparse.csgraph import shortest_path
@@ -223,5 +223,50 @@ def straighten(net,n,xy,weights,tree,coverage):
                 if not existed:count[h]-=1
         if not changed:break
     return {'nodes':net['nodes'],'links':[list(e) for e in sorted(H)],'peaks':net['peaks']}
+def refine(net,n,xy,weights,tree,coverage):
+    # Move non-peak junctions toward their geometric median. Keep the same
+    # topology and accept only shorter incident edges with adequate coverage.
+    P=np.array(net['nodes'],dtype=float)
+    E=[tuple(e) for e in net['links']]
+    g=nx.Graph();g.add_edges_from(E)
+    def hits(p,q):
+        v=q-p; vv=float(v@v)
+        ix=np.asarray(tree.query_ball_point((p+q)/2,np.sqrt(vv)/2+1.00001),int)
+        t=np.clip(((xy[ix]-p)@v)/vv,0,1) if vv else np.zeros(len(ix))
+        return ix[np.sum((xy[ix]-p-t[:,None]*v)**2,axis=1)<=1.000001]
+    def key(a,b): return tuple(sorted((a,b)))
+    H={key(a,b):hits(P[a],P[b]) for a,b in E}
+    count=np.zeros(len(xy),int)
+    for h in H.values():count[h]+=1
+    total=weights.sum()
+    for _ in range(3):
+        changed=False
+        for i in sorted(g):
+            if i<n or g.degree(i)<2:continue
+            neighbors=sorted(g[i]); Q=P[neighbors]; old=P[i].copy()
+            oldlen=np.linalg.norm(Q-old,axis=1).sum()
+            med=old.copy()
+            for iteration in range(12):
+                d=np.maximum(np.linalg.norm(Q-med,axis=1),1e-5)
+                med=np.sum(Q/d[:,None],axis=0)/np.sum(1/d)
+            oldhits=[H[key(i,j)] for j in neighbors]
+            for h in oldhits: count[h]-=1
+            accepted=False
+            for fraction in (1.,.5,.25,.125):
+                candidate=old+fraction*(med-old)
+                if np.linalg.norm(Q-candidate,axis=1).sum()>=oldlen-1e-5:continue
+                newhits=[hits(candidate,P[j]) for j in neighbors]
+                for h in newhits:count[h]+=1
+                good=weights[count>0].sum()/total>=coverage
+                if good:
+                    P[i]=candidate
+                    for j,h in zip(neighbors,newhits):H[key(i,j)]=h
+                    accepted=True;changed=True;break
+                for h in newhits:count[h]-=1
+            if not accepted:
+                for h in oldhits:count[h]+=1
+        if not changed:break
+    return {'nodes':P.tolist(),'links':net['links'],'peaks':net['peaks']}
+
 if __name__=='__main__':
     json.dump(design(json.load(open(sys.argv[1]))),open(sys.argv[2],'w'),separators=(',',':'))

@@ -9,3 +9,5 @@ Likely failure modes include cities with unusually extensive real coverage or un
 ## Reproduce
 
 Use Python 3.12 and install the pinned requirements. Run `python entry.py city.json network.json`. The input needs only `people` and `peaks` in the challenge format. The program is deterministic and makes no network requests. The included score and preview were produced by the challenge's official scorer and poster generator.
+
+The solver also refines non-peak junction positions toward geometric medians while maintaining its population-coverage floor. All steps are deterministic.
