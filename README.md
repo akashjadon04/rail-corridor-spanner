@@ -1,8 +1,8 @@
 # Demand-weighted railway corridors
 
-Practice score: 69.9, with all five cities passing the official three tests.
+Practice score: 69.0, with all five cities passing the official three tests.
 
-The recipe builds a connected geometric spanner of input peaks, then adds corridors selected by newly covered population per kilometre. New corridors attach to the nearest point on an existing segment. A constrained pruning pass removes expensive edges while preserving coverage, directness and peak resilience.
+The recipe builds a geometric spanner, adds shortcuts by normalized travel improvement per kilometre, and then adds demand-weighted corridors attached to the nearest point on an existing segment. A pruning pass removes expensive edges while preserving coverage, directness and peak resilience.
 
 Likely failure modes include cities with unusually extensive real coverage or unusually direct real networks. The hidden-city result is unknown.
 

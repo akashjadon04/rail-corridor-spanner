@@ -5,7 +5,7 @@ import networkx as nx
 from scipy.spatial import cKDTree, distance_matrix
 from scipy.sparse import csr_matrix
 
-def design(city, stretch=2.2, target=.76, sample=600, reach=25):
+def design(city, stretch=3.0, target=.76, sample=600, reach=25):
     peaks=np.asarray(city['peaks'],float)
     people=np.asarray(city['people'],float)
     xy=people[:,:2]; weights=people[:,2]; n=len(peaks)
@@ -28,6 +28,25 @@ def design(city, stretch=2.2, target=.76, sample=600, reach=25):
         g.add_edge(u,v)
         _,i,j=min((D[i,j],i,j) for i in a for j in b if not g.has_edge(i,j))
         peak(i,j);g.add_edge(i,j)
+    # Add shortcuts by total improvement in normalized peak-to-peak travel per km.
+    iu=np.triu_indices(n,1)
+    denominators=D[iu]
+    for _ in range(n*2):
+        current=np.mean(paths[iu]/denominators)
+        if current<=1.32: break
+        options=[]
+        for i in range(n):
+            for j in range(i):
+                if (j,i) in links: continue
+                w=D[i,j]
+                alt=np.minimum(paths, np.minimum(paths[:,i,None]+w+paths[None,j,:], paths[:,j,None]+w+paths[None,i,:]))
+                gain=np.sum((paths[iu]-alt[iu])/denominators)
+                options.append((gain/max(w,0.01),i,j))
+        if not options: break
+        gain,i,j=max(options)
+        if gain<=1e-8: break
+        peak(i,j)
+        g.add_edge(i,j)
     tree=cKDTree(xy)
     def hits(p,q):
         p=np.asarray(p);q=np.asarray(q);v=q-p;v2=float(v@v)
