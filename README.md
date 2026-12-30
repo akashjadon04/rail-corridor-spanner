@@ -1,6 +1,6 @@
 # Demand-weighted railway corridors
 
-Practice score: 64.8, with all five cities passing the official three tests.
+Practice score: 61.8, with all five cities passing the official three tests.
 
 The recipe estimates local population concentration to set its coverage target, builds a geometric spanner, adds shortcuts by normalized travel improvement per kilometre, and then adds demand-weighted corridors attached to the nearest point on an existing segment. A pruning and straightening pass removes expensive edges while preserving coverage, directness and peak resilience.
 
@@ -13,3 +13,5 @@ Use Python 3.12 and install the pinned requirements. Run `python entry.py city.j
 The coverage target decreases more rapidly as population concentration falls. Numerical libraries are limited to one thread for predictable runtime.
 
 The solver also refines non-peak junction positions toward geometric medians while maintaining its population-coverage floor. All steps are deterministic.
+
+The redundancy pass permits up to 2.7% of track to strand peaks after a break, allowing shorter routes. Hidden-city cut thresholds remain unknown.

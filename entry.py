@@ -163,7 +163,7 @@ def prune(nodes, links, n, xy, weights, tree, coverage, detour):
             side=nx.node_connected_component(tree_g,a)
             if marked.intersection(side) and marked.difference(side):cut+=w
             tree_g.add_edge(a,b,length=w)
-        return cut/ll.sum()<.020
+        return cut/ll.sum()<.027
     for i in np.argsort(-lengths,kind='stable'):
         h=H[i]
         if weights[h[count[h]==1]].sum()/total > weights[count>0].sum()/total-coverage:continue
@@ -218,7 +218,7 @@ def straighten(net,n,xy,weights,tree,coverage):
             g.remove_node(v)
             existed=new in H
             if not existed:g.add_edge(a,b)
-            if good and cut_fraction()<.020:
+            if good and cut_fraction()<.027:
                 del H[old1];del H[old2]
                 if not existed:H[new]=h
                 changed=True

@@ -1,19 +1,19 @@
 {
- "score": 62.5,
+ "score": 61.8,
  "beaten": 5,
  "cities": [
   {
    "city": "berlin",
    "name": "Berlin",
-   "score": 43.0,
+   "score": 41.7,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 396.7,
-     "people_near": 0.745,
-     "mean_detour": 1.3985,
-     "cut_off_share": 0.0199
+     "length_km": 384.1,
+     "people_near": 0.7451,
+     "mean_detour": 1.354,
+     "cut_off_share": 0.0
     },
     "real": {
      "length_km": 922.2,
@@ -32,15 +32,15 @@
   {
    "city": "madrid",
    "name": "Madrid",
-   "score": 60.0,
+   "score": 58.7,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 425.9,
+     "length_km": 416.7,
      "people_near": 0.745,
-     "mean_detour": 1.3679,
-     "cut_off_share": 0.0168
+     "mean_detour": 1.3834,
+     "cut_off_share": 0.0244
     },
     "real": {
      "length_km": 710.4,
@@ -59,15 +59,15 @@
   {
    "city": "seoul",
    "name": "Seoul",
-   "score": 51.3,
+   "score": 50.7,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 564.3,
-     "people_near": 0.745,
-     "mean_detour": 1.3997,
-     "cut_off_share": 0.0212
+     "length_km": 557.9,
+     "people_near": 0.7453,
+     "mean_detour": 1.4054,
+     "cut_off_share": 0.0178
     },
     "real": {
      "length_km": 1100.8,
@@ -86,15 +86,15 @@
   {
    "city": "vienna",
    "name": "Vienna",
-   "score": 66.5,
+   "score": 66.7,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 404.8,
+     "length_km": 406.2,
      "people_near": 0.7451,
-     "mean_detour": 1.3516,
-     "cut_off_share": 0.0201
+     "mean_detour": 1.3613,
+     "cut_off_share": 0.0266
     },
     "real": {
      "length_km": 608.6,
@@ -113,15 +113,15 @@
   {
    "city": "warsaw",
    "name": "Warsaw",
-   "score": 91.5,
+   "score": 91.0,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 385.4,
-     "people_near": 0.5459,
-     "mean_detour": 1.3456,
-     "cut_off_share": 0.0
+     "length_km": 383.4,
+     "people_near": 0.5456,
+     "mean_detour": 1.3105,
+     "cut_off_share": 0.0135
     },
     "real": {
      "length_km": 421.1,
