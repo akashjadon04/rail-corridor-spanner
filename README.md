@@ -28,3 +28,10 @@ The final bounded pruning pass reduced Warsaw's score from 89.0 to 88.4 and Berl
 Unseen cities with unusually extensive real coverage or unusually direct real networks may fail the thresholds.
 
 The final growth pass uses a smaller coverage buffer before the same coverage-preserving pruning and refinement. Two complete runs produced identical network files across all five practice cities. The final hidden-city score remains unknown.
+
+## Submission summary
+
+Practice score 60.0, passing all three tests in five cities on two identical runs.
+Build a geometric peak network, then add demand-weighted corridors to cover residents. Refine junctions and prune links while checking coverage, directness and resilience.
+The smaller growth coverage buffer allowed a shorter final network, especially in Vienna.
+It may fail in cities where the real railway has unusually high coverage or directness, or where the estimated coverage target is too low.
