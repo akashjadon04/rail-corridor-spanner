@@ -16,7 +16,7 @@ def design(city, stretch=3.0, target=.76, sample=1100, reach=25):
     poptree=cKDTree(xy)
     local=[weights[ix].sum() for ix in poptree.query_ball_point(xy,3.0)]
     concentration=float(np.average(local,weights=weights))/1e6
-    coverage=.745-.25*float(np.clip((.115-concentration)/.025,0,1))
+    coverage=.710+.035*float(np.clip((concentration-.120)/.080,0,1))-.165*float(np.clip((.115-concentration)/.020,0,1))
     target=coverage+.015
     nodes=peaks.tolist(); links=set()
     D=distance_matrix(peaks,peaks)
@@ -125,7 +125,7 @@ def design(city, stretch=3.0, target=.76, sample=1100, reach=25):
     net=refine(straighten(net,n,xy,weights,tree,coverage),n,xy,weights,tree,coverage)
     # Re-evaluate redundancy after geometry has moved the junctions.
     net=prune(net['nodes'],{tuple(e) for e in net['links']},n,xy,weights,tree,coverage,detour=1.39)
-    return refine(net,n,xy,weights,tree,coverage)
+    return steiner_refine(coordinate_refine(refine(net,n,xy,weights,tree,coverage),n,xy,weights,tree,coverage),n,xy,weights,tree,coverage)
 
 def prune(nodes, links, n, xy, weights, tree, coverage, detour):
     from scipy.sparse.csgraph import shortest_path
@@ -283,6 +283,160 @@ def refine(net,n,xy,weights,tree,coverage):
                 for h in oldhits:count[h]+=1
         if not changed:break
     return {'nodes':P.tolist(),'links':net['links'],'peaks':net['peaks']}
+
+def coordinate_refine(net,n,xy,weights,tree,coverage):
+    """Explore off-axis junction moves while preserving weighted coverage."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import shortest_path
+    P=np.array(net['nodes'],dtype=float)
+    E=[tuple(e) for e in net['links']]
+    g=nx.Graph();g.add_edges_from(E)
+    def key(a,b):return tuple(sorted((a,b)))
+    def hits(p,q):
+        v=q-p; vv=float(v@v)
+        ix=np.asarray(tree.query_ball_point((p+q)/2,np.sqrt(vv)/2+1.00001),int)
+        t=np.clip(((xy[ix]-p)@v)/vv,0,1) if vv else np.zeros(len(ix))
+        return ix[np.sum((xy[ix]-p-t[:,None]*v)**2,axis=1)<=0.998**2]
+    def detour():
+        a=np.asarray(E,dtype=int)
+        w=np.linalg.norm(P[a[:,0]]-P[a[:,1]],axis=1)
+        m=coo_matrix((np.r_[w,w],(np.r_[a[:,0],a[:,1]],np.r_[a[:,1],a[:,0]])),shape=(len(P),len(P))).tocsr()
+        d=shortest_path(m,directed=False,indices=np.arange(n))[:,:n]
+        eu=distance_matrix(P[:n],P[:n]);ij=np.triu_indices(n,1)
+        return float(np.mean(d[ij]/eu[ij]))
+    H={key(a,b):hits(P[a],P[b]) for a,b in E}
+    count=np.zeros(len(xy),int)
+    for h in H.values():count[h]+=1
+    required=coverage*weights.sum()
+    initial_detour=detour()
+    def cut_share():
+        bridges=list(nx.bridges(g)); h=g.copy();h.remove_edges_from(bridges)
+        parts={v:i for i,c in enumerate(nx.connected_components(h)) for v in c}
+        t=nx.Graph()
+        for a,b in bridges:t.add_edge(parts[a],parts[b],length=float(np.linalg.norm(P[a]-P[b])))
+        marked={parts[i] for i in range(n)};cut=0.
+        for a,b in list(t.edges):
+            w=t[a][b]['length'];t.remove_edge(a,b);side=nx.node_connected_component(t,a)
+            if marked.intersection(side) and marked.difference(side):cut+=w
+            t.add_edge(a,b,length=w)
+        return cut/sum(float(np.linalg.norm(P[a]-P[b])) for a,b in E)
+    for turn in range(3):
+        before=P.copy()
+        changed=False
+        for i in sorted(g):
+            if i<n or g.degree(i)<1:continue
+            nb=sorted(g[i]);Q=P[nb];old=P[i].copy()
+            oldlen=np.linalg.norm(Q-old,axis=1).sum()
+            oldhits=[H[key(i,j)] for j in nb]
+            for h in oldhits:count[h]-=1
+            base=weights[count>0].sum()
+            med=old.copy()
+            for _ in range(12):
+                d=np.maximum(np.linalg.norm(Q-med,axis=1),1e-5)
+                med=np.sum(Q/d[:,None],axis=0)/np.sum(1/d)
+            v=med-old
+            # An off-axis move can exchange coverage between adjacent edges.
+            bestlen=oldlen;bestp=None;besths=None
+            if np.linalg.norm(v)>1e-5:
+                for ang in (0.,-.26,.26,-.52,.52,-1.05,1.05):
+                    c,sn=np.cos(ang),np.sin(ang)
+                    dv=np.array([c*v[0]-sn*v[1],sn*v[0]+c*v[1]])
+                    for frac in (1.,.65,.35,.15):
+                        p=old+frac*dv
+                        length=np.linalg.norm(Q-p,axis=1).sum()
+                        if length>=bestlen-1e-5:continue
+                        hs=[hits(p,q) for q in Q]
+                        union=np.unique(np.concatenate(hs))
+                        if base+weights[union[count[union]==0]].sum()+1e-8<required:continue
+                        bestlen=length;bestp=p;besths=hs
+            if bestp is not None:
+                P[i]=bestp;changed=True
+                for j,h in zip(nb,besths):H[key(i,j)]=h;count[h]+=1
+            else:
+                for h in oldhits:count[h]+=1
+        if not changed:break
+        # Keep the original topology's directness and resilience margins.
+        if detour()>initial_detour+.003 or cut_share()>.0275:
+            P[:]=before
+            H={key(a,b):hits(P[a],P[b]) for a,b in E}
+            count=np.zeros(len(xy),int)
+            for h in H.values():count[h]+=1
+            break
+    return {'nodes':P.tolist(),'links':net['links'],'peaks':net['peaks']}
+
+def steiner_refine(net,n,xy,weights,tree,coverage):
+    """Split fixed peak junctions using shorter three-terminal Steiner trees."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import shortest_path
+    P=[np.array(p,dtype=float) for p in net['nodes']]
+    g=nx.Graph();g.add_edges_from(net['links'])
+    def key(a,b):return tuple(sorted((a,b)))
+    def hits(p,q):
+        v=q-p;vv=float(v@v)
+        ix=np.asarray(tree.query_ball_point((p+q)/2,np.sqrt(vv)/2+1.00001),int)
+        t=np.clip(((xy[ix]-p)@v)/vv,0,1) if vv else np.zeros(len(ix))
+        return ix[np.sum((xy[ix]-p-t[:,None]*v)**2,axis=1)<=.998**2]
+    H={key(a,b):hits(P[a],P[b]) for a,b in g.edges()}
+    count=np.zeros(len(xy),int)
+    for h in H.values():count[h]+=1
+    def valid():
+        e=np.array(list(g.edges()),dtype=int)
+        w=np.array([np.linalg.norm(P[a]-P[b]) for a,b in e])
+        mat=coo_matrix((np.r_[w,w],(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(len(P),len(P))).tocsr()
+        d=shortest_path(mat,directed=False,indices=np.arange(n))[:,:n]
+        ij=np.triu_indices(n,1);eu=distance_matrix(np.array(P[:n]),np.array(P[:n]))
+        if not np.isfinite(d[ij]).all() or np.mean(d[ij]/eu[ij])>max_detour:return False
+        br=list(nx.bridges(g));h=g.copy();h.remove_edges_from(br)
+        parts={v:i for i,c in enumerate(nx.connected_components(h)) for v in c}
+        t=nx.Graph()
+        for a,b in br:t.add_edge(parts[a],parts[b],weight=float(np.linalg.norm(P[a]-P[b])))
+        marked={parts[i] for i in range(n)};cut=0.
+        for a,b in list(t.edges):
+            w0=t[a][b]['weight'];t.remove_edge(a,b);side=nx.node_connected_component(t,a)
+            if marked.intersection(side) and marked.difference(side):cut+=w0
+            t.add_edge(a,b,weight=w0)
+        return cut/w.sum()<=.0275
+    def mean_detour():
+        e=np.array(list(g.edges()),dtype=int);w=np.array([np.linalg.norm(P[a]-P[b]) for a,b in e])
+        mat=coo_matrix((np.r_[w,w],(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(len(P),len(P))).tocsr()
+        d=shortest_path(mat,directed=False,indices=np.arange(n))[:,:n]
+        ij=np.triu_indices(n,1);return np.mean(d[ij]/distance_matrix(np.array(P[:n]),np.array(P[:n]))[ij])
+    max_detour=mean_detour()+.001
+    for iteration in range(30):
+        candidates=[]
+        for i in range(n):
+            for j in sorted(g[i]):
+                for k in sorted(g[i]):
+                    if k<=j or g.has_edge(j,k):continue
+                    Q=np.array([P[i],P[j],P[k]]);s=Q.mean(axis=0)
+                    for _ in range(35):
+                        d=np.maximum(np.linalg.norm(Q-s,axis=1),1e-8)
+                        s=(Q/d[:,None]).sum(axis=0)/(1/d).sum()
+                    ds=np.linalg.norm(Q-s,axis=1)
+                    if ds.min()<1e-4:continue
+                    gain=np.linalg.norm(P[i]-P[j])+np.linalg.norm(P[i]-P[k])-ds.sum()
+                    if gain>1e-4:candidates.append((-gain,i,j,k,s))
+        changed=False
+        for _,i,j,k,s in sorted(candidates,key=lambda a:a[:4]):
+            old=[key(i,j),key(i,k)]
+            if not all(e in H for e in old):continue
+            hs=[hits(s,P[v]) for v in (i,j,k)]
+            for e in old:count[H[e]]-=1
+            union=np.unique(np.concatenate(hs))
+            if weights[count>0].sum()+weights[union[count[union]==0]].sum()+1e-8<coverage*weights.sum():
+                for e in old:count[H[e]]+=1
+                continue
+            m=len(P);P.append(s);g.remove_edges_from(old);g.add_edges_from([(m,i),(m,j),(m,k)])
+            if not valid():
+                g.remove_node(m);g.add_edges_from(old);P.pop()
+                for e in old:count[H[e]]+=1
+                continue
+            for e in old:del H[e]
+            for v,h in zip((i,j,k),hs):H[key(m,v)]=h;count[h]+=1
+            changed=True
+            break
+        if not changed:break
+    return {'nodes':[p.tolist() for p in P],'links':[list(e) for e in sorted(H)],'peaks':net['peaks']}
 
 if __name__=='__main__':
     json.dump(design(json.load(open(sys.argv[1]))),open(sys.argv[2],'w'),separators=(',',':'))
