@@ -1,5 +1,5 @@
 {
- "score": 66.5,
+ "score": 64.8,
  "beaten": 5,
  "cities": [
   {
@@ -113,14 +113,14 @@
   {
    "city": "warsaw",
    "name": "Warsaw",
-   "score": 102.9,
+   "score": 94.3,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 433.2,
-     "people_near": 0.6811,
-     "mean_detour": 1.3205,
+     "length_km": 397.3,
+     "people_near": 0.5853,
+     "mean_detour": 1.3188,
      "cut_off_share": 0.0
     },
     "real": {

@@ -1,5 +1,8 @@
 """Deterministic peak spanner with demand-weighted corridor additions."""
-import json, sys
+import json, sys, os
+# Keep numerical work predictable within the contest runtime limit.
+for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ[name] = "1"
 import numpy as np
 import networkx as nx
 from scipy.spatial import cKDTree, distance_matrix
@@ -13,7 +16,7 @@ def design(city, stretch=3.0, target=.76, sample=600, reach=25):
     poptree=cKDTree(xy)
     local=[weights[ix].sum() for ix in poptree.query_ball_point(xy,3.0)]
     concentration=float(np.average(local,weights=weights))/1e6
-    coverage=.745-.08*float(np.clip((.115-concentration)/.025,0,1))
+    coverage=.745-.20*float(np.clip((.115-concentration)/.025,0,1))
     target=coverage+.015
     nodes=peaks.tolist(); links=set()
     D=distance_matrix(peaks,peaks)
