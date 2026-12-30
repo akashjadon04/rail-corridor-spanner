@@ -19,3 +19,10 @@ The redundancy pass permits up to 2.7% of track to strand peaks after a break, a
 Off-axis junction moves and three-way Steiner junctions reduce track length while checking coverage, directness and peak resilience. The coverage target varies with local population concentration.
 
 A final pruning pass bounds its permitted increase in mean detour to 0.005 before a last coordinate refinement. Two complete practice runs produced identical networks.
+
+## Contest submission notes
+
+Practice score: 60.3, with all five cities passing on two identical runs.
+The solver builds a peak spanner and adds population-weighted corridors. It then shortens junctions and prunes links under coverage, detour and resilience constraints.
+The final bounded pruning pass reduced Warsaw's score from 89.0 to 88.4 and Berlin's from 40.0 to 39.8.
+Unseen cities with unusually extensive real coverage or unusually direct real networks may fail the thresholds.
