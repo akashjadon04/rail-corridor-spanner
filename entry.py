@@ -9,6 +9,12 @@ def design(city, stretch=3.0, target=.76, sample=600, reach=25):
     peaks=np.asarray(city['peaks'],float)
     people=np.asarray(city['people'],float)
     xy=people[:,:2]; weights=people[:,2]; n=len(peaks)
+    # Estimate local population concentration without using city identities.
+    poptree=cKDTree(xy)
+    local=[weights[ix].sum() for ix in poptree.query_ball_point(xy,3.0)]
+    concentration=float(np.average(local,weights=weights))/1e6
+    coverage=.745-.08*float(np.clip((.115-concentration)/.025,0,1))
+    target=coverage+.015
     nodes=peaks.tolist(); links=set()
     D=distance_matrix(peaks,peaks)
     paths=np.full((n,n),np.inf);np.fill_diagonal(paths,0)
@@ -112,7 +118,8 @@ def design(city, stretch=3.0, target=.76, sample=600, reach=25):
             add(anchor,ia);covered[hits(nodes[anchor],nodes[ia])]=True
         if ia!=ib:add(ia,ib)
         covered[hits(cand[a],cand[b])]=True
-    return prune(nodes,links,n,xy,weights,tree,coverage=.745,detour=1.36)
+    net=prune(nodes,links,n,xy,weights,tree,coverage=coverage,detour=1.36)
+    return straighten(net,n,xy,weights,tree,coverage)
 
 def prune(nodes, links, n, xy, weights, tree, coverage, detour):
     from scipy.sparse.csgraph import shortest_path
@@ -158,5 +165,63 @@ def prune(nodes, links, n, xy, weights, tree, coverage, detour):
         if metrics():count[h]-=1
         else:active[i]=True
     return {'nodes':nodes,'links':[list(e) for e,on in zip(E,active) if on],'peaks':list(range(n))}
+def straighten(net,n,xy,weights,tree,coverage):
+    P=np.asarray(net['nodes']); g=nx.Graph()
+    g.add_edges_from(net['links'])
+    def hits(a,b):
+        p,q=P[a],P[b];v=q-p;v2=float(v@v)
+        ix=np.asarray(tree.query_ball_point((p+q)/2,np.sqrt(v2)/2+1.00001),int)
+        t=np.clip(((xy[ix]-p)@v)/v2,0,1) if v2 else np.zeros(len(ix))
+        return ix[np.sum((xy[ix]-p-t[:,None]*v)**2,axis=1)<=1.000001]
+    def edge(a,b):return tuple(sorted((a,b)))
+    H={edge(a,b):hits(a,b) for a,b in g.edges()}
+    count=np.zeros(len(xy),int)
+    for h in H.values():count[h]+=1
+    def cut_fraction():
+        br=list(nx.bridges(g));h=g.copy();h.remove_edges_from(br)
+        parts={v:i for i,c in enumerate(nx.connected_components(h)) for v in c}
+        t=nx.Graph()
+        for a,b in br:t.add_edge(parts[a],parts[b],length=float(np.linalg.norm(P[a]-P[b])))
+        marked={parts[i] for i in range(n)}
+        cut=0.
+        for a,b in list(t.edges()):
+            w=t[a][b]['length'];t.remove_edge(a,b)
+            side=nx.node_connected_component(t,a)
+            if marked.intersection(side) and marked.difference(side):cut+=w
+            t.add_edge(a,b,length=w)
+        length=sum(float(np.linalg.norm(P[a]-P[b])) for a,b in g.edges())
+        return cut/length
+    total=weights.sum()
+    for _ in range(10):
+        options=[]
+        for v in list(g):
+            if v<n or g.degree(v)!=2:continue
+            a,b=sorted(g[v])
+            saving=np.linalg.norm(P[a]-P[v])+np.linalg.norm(P[v]-P[b])-np.linalg.norm(P[a]-P[b])
+            options.append((-saving,v,a,b))
+        changed=False
+        for neg,v,a,b in sorted(options):
+            if neg>=-1e-5 or g.degree(v)!=2 or set(g[v])!={a,b}:continue
+            old1,old2=edge(a,v),edge(v,b);new=edge(a,b)
+            if old1 not in H or old2 not in H:continue
+            h=H.get(new)
+            if h is None:h=hits(a,b)
+            count[H[old1]]-=1;count[H[old2]]-=1
+            if new not in H:count[h]+=1
+            good=weights[count>0].sum()/total>=coverage
+            g.remove_node(v)
+            existed=new in H
+            if not existed:g.add_edge(a,b)
+            if good and cut_fraction()<.015:
+                del H[old1];del H[old2]
+                if not existed:H[new]=h
+                changed=True
+            else:
+                g.add_node(v);g.add_edges_from([(a,v),(v,b)])
+                if not existed:g.remove_edge(a,b)
+                count[H[old1]]+=1;count[H[old2]]+=1
+                if not existed:count[h]-=1
+        if not changed:break
+    return {'nodes':net['nodes'],'links':[list(e) for e in sorted(H)],'peaks':net['peaks']}
 if __name__=='__main__':
     json.dump(design(json.load(open(sys.argv[1]))),open(sys.argv[2],'w'),separators=(',',':'))
