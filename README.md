@@ -1,6 +1,6 @@
 # Demand-weighted railway corridors
 
-Practice score: 60.4, with all five cities passing the official three tests.
+Practice score: 60.3, with all five cities passing the official three tests.
 
 The recipe estimates local population concentration to set its coverage target, builds a geometric spanner, adds shortcuts by normalized travel improvement per kilometre, and then adds demand-weighted corridors attached to the nearest point on an existing segment. A pruning and straightening pass removes expensive edges while preserving coverage, directness and peak resilience.
 
@@ -17,3 +17,5 @@ The solver also refines non-peak junction positions toward geometric medians whi
 The redundancy pass permits up to 2.7% of track to strand peaks after a break, allowing shorter routes. Hidden-city cut thresholds remain unknown.
 
 Off-axis junction moves and three-way Steiner junctions reduce track length while checking coverage, directness and peak resilience. The coverage target varies with local population concentration.
+
+A final pruning pass bounds its permitted increase in mean detour to 0.005 before a last coordinate refinement. Two complete practice runs produced identical networks.

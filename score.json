@@ -1,18 +1,18 @@
 {
- "score": 60.4,
+ "score": 60.3,
  "beaten": 5,
  "cities": [
   {
    "city": "berlin",
    "name": "Berlin",
-   "score": 40.0,
+   "score": 39.8,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 369.2,
-     "people_near": 0.7102,
-     "mean_detour": 1.3478,
+     "length_km": 367.0,
+     "people_near": 0.7101,
+     "mean_detour": 1.3499,
      "cut_off_share": 0.0017
     },
     "real": {
@@ -113,14 +113,14 @@
   {
    "city": "warsaw",
    "name": "Warsaw",
-   "score": 89.0,
+   "score": 88.4,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 374.7,
-     "people_near": 0.5455,
-     "mean_detour": 1.311,
+     "length_km": 372.3,
+     "people_near": 0.5458,
+     "mean_detour": 1.312,
      "cut_off_share": 0.011
     },
     "real": {

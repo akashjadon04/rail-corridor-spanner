@@ -125,7 +125,17 @@ def design(city, stretch=3.0, target=.76, sample=1100, reach=25):
     net=refine(straighten(net,n,xy,weights,tree,coverage),n,xy,weights,tree,coverage)
     # Re-evaluate redundancy after geometry has moved the junctions.
     net=prune(net['nodes'],{tuple(e) for e in net['links']},n,xy,weights,tree,coverage,detour=1.39)
-    return steiner_refine(coordinate_refine(refine(net,n,xy,weights,tree,coverage),n,xy,weights,tree,coverage),n,xy,weights,tree,coverage)
+    net=steiner_refine(coordinate_refine(refine(net,n,xy,weights,tree,coverage),n,xy,weights,tree,coverage),n,xy,weights,tree,coverage)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import shortest_path
+    P=np.asarray(net['nodes']); E=np.asarray(net['links'],dtype=int)
+    w=np.linalg.norm(P[E[:,0]]-P[E[:,1]],axis=1)
+    mat=coo_matrix((np.r_[w,w],(np.r_[E[:,0],E[:,1]],np.r_[E[:,1],E[:,0]])),shape=(len(P),len(P))).tocsr()
+    d=shortest_path(mat,directed=False,indices=np.arange(n))[:,:n]
+    ij=np.triu_indices(n,1); eu=distance_matrix(P[:n],P[:n])
+    limit=min(1.405,float(np.mean(d[ij]/eu[ij]))+.005)
+    net=prune(net['nodes'],{tuple(e) for e in net['links']},n,xy,weights,tree,coverage,detour=limit)
+    return coordinate_refine(net,n,xy,weights,tree,coverage)
 
 def prune(nodes, links, n, xy, weights, tree, coverage, detour):
     from scipy.sparse.csgraph import shortest_path
